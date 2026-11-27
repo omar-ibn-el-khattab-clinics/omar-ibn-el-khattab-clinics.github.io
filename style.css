@@ -29,3 +29,7 @@ input,select,textarea{width:100%;padding:12px;border:1.5px solid var(--line);bor
 .prices .ph{font-weight:800;color:var(--g);margin-bottom:4px}
 .prices .pr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:15.5px}.prices .pr:last-of-type{border-bottom:0}
 .prices .pr b{color:var(--g);white-space:nowrap}
+/* 1.29.1: زرار الواتساب */
+.wa-fab{position:fixed;left:14px;bottom:16px;z-index:50;display:flex;align-items:center;gap:8px;background:#25d366;color:#fff;text-decoration:none;font-weight:800;border-radius:99px;padding:11px 16px 11px 14px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:15px}
+.wa-fab:active{transform:scale(.97)}
+.wrap{padding-bottom:80px}
