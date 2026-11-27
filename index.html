@@ -1,47 +1,186 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>احجز دورك — عيادات عمر بن الخطاب التخصصية</title><link rel="icon" href="logo.webp"><link rel="stylesheet" href="style.css">
-<script src="config.js"></script><script src="common.js"></script></head>
+<title>عيادات عمر بن الخطاب التخصصية — المواعيد والحجز</title><link rel="icon" href="logo.webp"><link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#173f2d">
+<script src="config.js"></script><script src="common.js"></script><script src="icons.js"></script></head>
 <body><div class="wrap">
 <div id="hdr"></div>
 <div class="note hidden" id="notice"></div>
-<div class="card" id="main"><h2>📅 احجز دورك أونلاين</h2><p class="mut">اختار العيادة والدكتور واليوم، واكتب بياناتك. هيوصلك تأكيد على الواتساب برقم دورك وميعادك.</p><div id="body"><p class="mut">⏳ بيحمّل المواعيد…</p></div></div>
+<div id="body"><p class="mut">⏳ بيحمّل المواعيد…</p></div>
 <div class="card hidden" id="done"></div>
 <div id="ftr"></div>
 </div>
 <script>
+/* 1.30.0: الموقع بقى 4 شاشات: الرئيسية (#) · مواعيد الأسبوع (#week) · الجدول (#table) · الحجز خطوة بخطوة (#book) */
 header();
-var D = null, S = { clinic: "", doctor: "", date: "" };
-function render() {
-  var b = $("#body"); if (!D) return;
-  if (D.notice) { var nb = $("#notice"); nb.textContent = "📢 " + D.notice; nb.classList.remove("hidden"); }
-  if (!D.doctors.length) { b.innerHTML = '<div class="note">' + (D.off ? "الحجز أونلاين متوقف مؤقتاً — كلّمنا على التليفون أو تعالى بنفسك." : "مفيش مواعيد متاحة للحجز أونلاين دلوقتي — كلّمنا على التليفون.") + '</div>'; return; }
-  var clinics = []; D.doctors.forEach(function (d) { if (!clinics.some(function (c) { return c.id === d.clinic_id; })) clinics.push({ id: d.clinic_id, name: d.clinic_name }); });
-  var docs = D.doctors.filter(function (d) { return d.clinic_id === S.clinic; }); if (docs.length === 1) S.doctor = docs[0].id;
-  var doc = D.doctors.filter(function (d) { return d.id === S.doctor; })[0], day = doc && doc.days.filter(function (x) { return x.date === S.date; })[0];
-  var h = '<div class="step"><b>1</b> العيادة</div><div class="grid">' + clinics.map(function (c) { return '<button class="opt' + (c.id === S.clinic ? " on" : "") + '" data-c="' + esc(c.id) + '">' + esc(c.name) + '</button>'; }).join("") + '</div>';
-  if (S.clinic) h += '<div class="step" style="margin-top:16px"><b>2</b> الدكتور</div><div class="grid">' + docs.map(function (d) { return '<button class="opt' + (d.id === S.doctor ? " on" : "") + '" data-d="' + esc(d.id) + '">' + esc(d.name) + '</button>'; }).join("") + '</div>';
-  if (doc) h += prices(doc) + (doc.note ? '<div class="note">💬 ' + esc(doc.note) + '</div>' : '')
-    + '<div class="step" style="margin-top:16px"><b>3</b> اليوم</div><div class="grid">' + doc.days.map(function (x) { return '<button class="opt' + (x.date === S.date ? " on" : "") + '" data-day="' + x.date + '"' + (x.left > 0 ? "" : " disabled") + '>' + dayTxt(x.date) + '<small>' + t12(x.from) + ' – ' + t12(x.to) + '</small><small>' + (x.closed ? "مفيش حجز" : x.left > 0 ? "متاح " + x.left : "كامل") + '</small></button>'; }).join("") + '</div>';
-  if (day) h += '<div class="step" style="margin-top:16px"><b>4</b> بياناتك</div>'
-    + '<label>الاسم بالكامل *</label><input id="fN" autocomplete="name">'
-    + '<label>رقم الموبايل (واتساب) *</label><input id="fP" class="ltr" inputmode="tel" placeholder="01xxxxxxxxx">'
-    + '<div class="row2"><div><label>السن</label><input id="fA" type="number" min="0" max="120" inputmode="numeric"></div><div><label>نوع الزيارة</label><select id="fT">' + (D.types || ["كشف"]).map(function (t) { return '<option>' + esc(t) + '</option>'; }).join("") + '</select></div></div>'
-    + '<label>ملاحظة (اختياري)</label><input id="fNote" maxlength="200">'
-    + '<button class="btn" id="go">✓ احجز</button><div class="err" id="err"></div>'
-    + '<p class="mut small">الحجز من غير فلوس — الدفع في العيادة. لو ما اتأكدش الحجز قبل يومه بيتلغي لوحده.</p>';
-  b.innerHTML = h;
-  b.querySelectorAll("[data-c]").forEach(function (x) { x.onclick = function () { S.clinic = x.dataset.c; S.doctor = ""; S.date = ""; render(); }; });
-  b.querySelectorAll("[data-d]").forEach(function (x) { x.onclick = function () { S.doctor = x.dataset.d; S.date = ""; render(); }; });
-  b.querySelectorAll("[data-day]").forEach(function (x) { x.onclick = function () { S.date = x.dataset.day; render(); setTimeout(function () { var n = $("#fN"); if (n) { n.scrollIntoView({ behavior: "smooth", block: "center" }); n.focus(); } }, 50); }; });
-  var go = $("#go"); if (go) go.onclick = submit;
+var D = null, S = { clinic: "", doctor: "", date: "" }, V = { day: 0, q: "" };
+/* ---------- أدوات ---------- */
+var EXTRA = { search: ["M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6"], clip: ["M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2", "M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z", "M9 14l2 2l4 -4"],
+  back: ["M9 6l6 6l-6 6"], share: ["M6 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M18 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M18 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M8.7 10.7l6.6 -3.4", "M8.7 13.3l6.6 3.4"],
+  table: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14z", "M3 10h18", "M10 3v18"], list: ["M9 6l11 0", "M9 12l11 0", "M9 18l11 0", "M5 6l0 .01", "M5 12l0 .01", "M5 18l0 .01"] };
+function ic(n, size, color) { var P = EXTRA[n] || (window.ICONS || {})[n] || (window.ICONS || {}).cross || []; return '<svg aria-hidden="true" width="' + (size || 24) + '" height="' + (size || 24) + '" viewBox="0 0 24 24" fill="none" stroke="' + (color || "currentColor") + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + P.map(function (d) { return '<path d="' + d + '"/>'; }).join("") + '</svg>'; }
+function norm(s) { return String(s || "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ً-ْ]/g, "").toLowerCase(); }
+var ICON_MAP = [["اسنان", "dental"], ["طوارئ", "urgent"], ["طفال", "baby"], ["نسا", "woman"], ["توليد", "woman"], ["انف", "ear"], ["اذن", "ear"], ["جلد", "sparkle"], ["عظام", "bone"], ["اعصاب", "brain"], ["مخ", "brain"], ["جراح", "scissors"], ["مسالك", "droplet"], ["صدر", "lungs"], ["قلب", "heart"], ["عيون", "eye"], ["رمد", "eye"], ["معمل", "lab"], ["تحاليل", "lab"], ["تخاطب", "speech"], ["تغذيه", "salad"], ["باطنه", "steth"], ["هضمي", "steth"]];
+function iconFor(name) { var n = norm(name); for (var i = 0; i < ICON_MAP.length; i++) if (n.indexOf(ICON_MAP[i][0]) >= 0) return ICON_MAP[i][1]; return "cross"; }
+function tile(name, icon) { return '<span class="tile">' + ic(icon || iconFor(name), 24) + '</span>'; }
+function tS(t) { if (!t) return ""; var p = String(t).split(":"), h = +p[0], m = +p[1] || 0; return (h % 12 || 12) + (m ? ":" + (m < 10 ? "0" : "") + m : "") + (h < 12 ? " ص" : " م"); }
+function span(e) { return tS(e.from) + " – " + tS(e.to); }
+function mins(t) { var p = String(t || "0:0").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+function dShort(ds, i) { var d = new Date(ds + "T12:00:00"); return i === 0 ? "النهارده" : i === 1 ? "بكرة" : DAYS[d.getDay()]; }
+function dNum(ds) { return new Date(ds + "T12:00:00").getDate(); }
+function topbar(back, title, sub, extra) { return '<div class="topbar"><a class="iconbtn" href="' + back + '" aria-label="رجوع">' + ic("back", 22) + '</a><div class="tt"><h2>' + title + '</h2>' + (sub ? '<div class="mut small">' + sub + '</div>' : '') + '</div>' + (extra || "") + '</div>'; }
+function phone1() { return ((window.SITE || {}).phones || [])[0] || ""; }
+function lastB() { try { var x = JSON.parse(localStorage.getItem("lastBookingInfo") || "null"); return x && x.date >= (D && D.today || "") ? x : null; } catch (e) { return null; } }
+/* حالة الدكتور في يوم معيّن */
+function tag(e, ds) {
+  var d = D.docs[e.id] || {};
+  switch (e.st) {
+    case "in": return '<span class="tag ok">موجود دلوقتي</span>' + (e.now ? '<small class="tag-sub">بيكشف رقم ' + e.now + '</small>' : '');
+    case "soon": return '<span class="tag gold">جاي ' + tS(e.from) + '</span>';
+    case "late": return '<span class="tag soft">لسه ما وصلش</span>';
+    case "done": return '<span class="tag gray">خلص</span>';
+    case "closed": return '<span class="tag gray">مفيش حجز</span>';
+    case "walkin": return '<span class="tag gold">تعالى على طول</span>';
+    case "full": return '<span class="tag gray">كامل</span>';
+    case "book": return '<button class="bk" data-bk="' + esc(e.id) + '|' + ds + '">احجز<small>متاح ' + e.left + '</small></button>';
+    default: return "";
+  }
 }
+function docRow(e, ds) { var d = D.docs[e.id] || {}; return '<div class="drow">' + tile(d.clinic_name) + '<div class="dinfo"><b>' + esc(d.clinic_name) + '</b><span>' + esc(d.name) + '</span><span class="tm">' + span(e) + '</span></div><div class="dst">' + tag(e, ds) + '</div></div>'; }
+function fixedRows(today) {
+  return (D.fixed || []).map(function (f) {
+    var open = today && D.time && f.from && f.to && mins(D.time) >= mins(f.from) && mins(D.time) < (mins(f.to) <= mins(f.from) ? mins(f.to) + 1440 : mins(f.to));
+    return '<div class="drow fx">' + tile(f.title, f.icon && window.ICONS[f.icon] ? f.icon : iconFor(f.title)) + '<div class="dinfo"><b>' + esc(f.title) + '</b><span>كل يوم' + (f.from ? ' · ' + tS(f.from) + ' – ' + tS(f.to) : '') + '</span>' + (f.doctor ? '<span>' + esc(f.doctor) + '</span>' : '') + '</div><div class="dst">'
+      + (open ? '<span class="tag ok">مفتوحة دلوقتي</span>' : '') + (phone1() ? '<a class="callbtn" href="tel:' + esc(phone1()) + '">' + ic("phone", 18) + ' اتصل</a>' : '') + '</div></div>';
+  }).join("");
+}
+function bindBook(root) { root.querySelectorAll("[data-bk]").forEach(function (x) { x.onclick = function () { var p = x.dataset.bk.split("|"), d = D.docs[p[0]]; S = { clinic: d.clinic_id, doctor: p[0], date: p[1] }; location.hash = "#book"; }; }); }
+/* ---------- الشاشات ---------- */
+function render() {
+  if (!D) return;
+  if (D.notice) { var nb = $("#notice"); nb.textContent = "📢 " + D.notice; nb.classList.remove("hidden"); }
+  $("#done").classList.add("hidden"); $("#body").classList.remove("hidden");
+  var r = (location.hash || "").replace("#", "");
+  if (!D.week && r !== "book") r = "book";
+  (r === "week" ? renderWeek : r === "table" ? renderTable : r === "book" ? renderBook : r === "track" ? renderTrack : renderHome)();
+}
+function renderHome() {
+  var b = $("#body"), lb = lastB(), W0 = D.week[0], h = '<h2 class="hello">أهلاً بيك.. عايز تعمل إيه؟</h2>';
+  h += '<a class="bigbtn pri" href="#week"><span class="bi">' + ic("cal", 28) + '</span><span><b>مواعيد الدكاترة</b><small>الأسبوع كله.. مين موجود وإمتى</small></span></a>';
+  h += D.off ? '<div class="note">الحجز أونلاين متوقف مؤقتاً — كلّمنا على التليفون أو تعالى بنفسك.</div>'
+    : '<a class="bigbtn" href="#book"><span class="bi">' + ic("clip", 28) + '</span><span><b>احجز دورك</b><small>ببلاش.. والتأكيد على الواتساب برقم دورك</small></span></a>';
+  h += '<a class="bigbtn" href="' + (lb ? esc(lb.link) : "#track") + '"><span class="bi">' + ic("search", 28) + '</span><span><b>تابع حجزي / دوري فين؟</b><small>' + (lb ? "عندك حجز: " + esc(lb.clinic_name) + " — " + dayTxt(lb.date) : "رقمك، والدكتور بيكشف رقم كام") + '</small></span></a>';
+  h += '<div class="card"><div class="cardh"><b>النهارده — ' + dayTxt(W0.date) + '</b><a href="#week">الأسبوع كله ‹</a></div>'
+    + (W0.items.length ? W0.items.map(function (e) { return docRow(e, W0.date); }).join("") : '<p class="mut">مفيش عيادات بمواعيد النهارده.</p>') + fixedRows(true) + '</div>';
+  var w = waUrl();
+  h += '<div class="row2">' + (phone1() ? '<a class="btn ghost" style="margin:0;text-align:center;text-decoration:none" href="tel:' + esc(phone1()) + '">' + ic("phone", 20) + ' اتصل بينا</a>' : '') + (w ? '<a class="btn" style="margin:0;text-align:center;text-decoration:none;background:#1f8f4e" href="' + w + '" target="_blank" rel="noopener">كلّمنا واتساب</a>' : '') + '</div>';
+  if (D.address) h += '<p class="mut small" style="text-align:center">' + ic("pin", 16) + ' ' + esc(D.address) + '</p>';
+  b.innerHTML = h;
+}
+function renderTrack() {
+  var lb = lastB();
+  $("#body").innerHTML = topbar("#", "تابع حجزك أو دورك") + '<div class="card">'
+    + (lb ? '<p>آخر حجز ليك من الموبايل ده: <b>' + esc(lb.clinic_name) + ' — ' + esc(lb.doctor_name) + '</b><br>' + dayTxt(lb.date) + '</p><a class="btn" style="text-align:center;text-decoration:none" href="' + esc(lb.link) + '">📋 افتح الحجز</a>' : '')
+    + '<p class="mut">افتح اللينك اللي وصلك على الواتساب، أو امسح الـQR اللي على الإيصال — وهتشوف رقمك والدكتور بيكشف رقم كام، وقدامك كام واحد.</p></div>';
+}
+function weekMatch(e, q) { if (!q) return true; var d = D.docs[e.id] || {}; return norm(d.clinic_name + " " + d.name).indexOf(q) >= 0; }
+function renderWeek() {
+  var b = $("#body");
+  b.innerHTML = topbar("#", "مواعيد الدكاترة", "الأيام الجاية — دوس على أي يوم", '<button class="iconbtn" id="shr" aria-label="ابعت المواعيد لحد">' + ic("share", 20) + '</button>')
+    + '<label class="srch">' + ic("search", 20) + '<input id="wq" placeholder="بتدور على إيه؟ أسنان، أطفال، اسم الدكتور…" value="' + esc(V.q) + '"></label>'
+    + '<div class="days">' + D.week.map(function (w, i) { return '<button class="dchip' + (i === V.day ? " on" : "") + '" data-wd="' + i + '"><span>' + dShort(w.date, i) + '</span><b>' + dNum(w.date) + '</b></button>'; }).join("") + '</div>'
+    + '<div class="cardh" style="margin:12px 2px 6px"><b id="wtitle"></b><a href="#table" class="pill">' + ic("table", 18) + ' عرض جدول</a></div><div id="wlist"></div>';
+  b.querySelectorAll("[data-wd]").forEach(function (x) { x.onclick = function () { V.day = +x.dataset.wd; renderWeek(); }; });
+  $("#wq").oninput = function (e) { V.q = e.target.value; weekList(); };
+  $("#shr").onclick = share;
+  weekList();
+}
+function weekList() {
+  var w = D.week[V.day], q = norm(V.q.trim()), its = w.items.filter(function (e) { return weekMatch(e, q); });
+  $("#wtitle").textContent = (V.day === 0 ? "النهارده " : V.day === 1 ? "بكرة " : "") + dayTxt(w.date) + " — " + its.length + " دكتور";
+  var h = V.day === 0 && !D.off ? '<div class="note small">الحجز أونلاين بيبدأ من بكرة. النهارده تعالى على طول، والدور بالوصول.</div>' : '';
+  h += its.map(function (e) { return docRow(e, w.date); }).join("");
+  if (!its.length) {
+    var other = D.week.map(function (x, i) { return { i: i, n: x.items.filter(function (e) { return weekMatch(e, q); }).length }; }).filter(function (x) { return x.n && x.i !== V.day; });
+    h += '<div class="card mut" style="text-align:center">' + (q ? "مفيش دكتور بالاسم ده في اليوم ده" : "مفيش عيادات بمواعيد في اليوم ده")
+      + (other.length ? '<div style="margin-top:8px">موجود يوم: ' + other.map(function (x) { return '<button class="pill" data-go="' + x.i + '">' + dShort(D.week[x.i].date, x.i) + '</button>'; }).join(" ") + '</div>' : '') + '</div>';
+  }
+  if (!q) h += fixedRows(V.day === 0);
+  var l = $("#wlist"); l.innerHTML = h; bindBook(l);
+  l.querySelectorAll("[data-go]").forEach(function (x) { x.onclick = function () { V.day = +x.dataset.go; renderWeek(); }; });
+}
+function share() {
+  var url = location.href.split("#")[0] + "#week", t = ((window.SITE || {}).name || "") + " — مواعيد الدكاترة الأسبوع ده";
+  if (navigator.share) navigator.share({ title: t, url: url }).catch(function () {});
+  else window.open("https://wa.me/?text=" + encodeURIComponent(t + "\n" + url), "_blank");
+}
+function renderTable() {
+  var ids = [], seen = {};
+  D.week.forEach(function (w) { w.items.forEach(function (e) { if (!seen[e.id]) { seen[e.id] = 1; ids.push(e.id); } }); });
+  ids.sort(function (a, b) { var x = D.docs[a], y = D.docs[b]; return x.clinic_name.localeCompare(y.clinic_name, "ar") || x.name.localeCompare(y.name, "ar"); });
+  var h = topbar("#week", "جدول الأسبوع", "الرقم = الدكتور بييجي الساعة كام", '<a href="#week" class="pill">' + ic("list", 18) + ' بالأيام</a>')
+    + '<div class="tblwrap"><table class="wk"><thead><tr><th class="c1">العيادة والدكتور</th>' + D.week.map(function (w, i) { return '<th' + (i === 0 ? ' class="td0"' : '') + '>' + (i === 0 ? "النهارده" : DAYS[new Date(w.date + "T12:00:00").getDay()].replace("ال", "")) + '<small>' + dNum(w.date) + '</small></th>'; }).join("") + '</tr></thead><tbody>'
+    + ids.map(function (id) { var d = D.docs[id]; return '<tr><td class="c1"><b>' + esc(d.clinic_name) + '</b><span>' + esc(d.name) + '</span></td>' + D.week.map(function (w, i) { var e = w.items.filter(function (x) { return x.id === id; })[0];
+      if (!e) return '<td' + (i === 0 ? ' class="td0"' : '') + '></td>';
+      var cls = e.st === "book" ? "cb" : e.st === "walkin" ? "cw" : e.st === "in" ? "ci" : "cg";
+      return '<td' + (i === 0 ? ' class="td0"' : '') + '>' + (e.st === "book" ? '<button class="cell cb" data-bk="' + esc(id) + '|' + w.date + '" aria-label="احجز ' + esc(d.name) + ' ' + dayTxt(w.date) + '">' + tS(e.from) + '</button>' : '<span class="cell ' + cls + '">' + tS(e.from) + '</span>') + '</td>'; }).join("") + '</tr>'; }).join("")
+    + '</tbody></table></div><div class="legend"><span><i class="cell cb"></i>دوس واحجز</span><span><i class="cell cw"></i>تعالى على طول</span><span><i class="cell cg"></i>كامل / مفيش حجز</span><span><i class="cell ci"></i>موجود دلوقتي</span></div>'
+    + (D.fixed || []).map(function (f) { return '<div class="note small"><b>' + esc(f.title) + ':</b> كل يوم' + (f.from ? ' من ' + tS(f.from) + ' لحد ' + tS(f.to) : '') + '</div>'; }).join("");
+  var b = $("#body"); b.innerHTML = h; bindBook(b);
+}
+/* ---------- الحجز خطوة بخطوة ---------- */
+function bookTop(step) {
+  var L = ["العيادة", "الدكتور", "اليوم", "بياناتك"], back = step === 1 ? "#" : "";
+  return topbar(back || "#book", "احجز دورك", "خطوة " + step + " من 4 — " + ["اختار العيادة", "اختار الدكتور", "اختار اليوم", "اكتب بياناتك"][step - 1])
+    + '<div class="steps">' + L.map(function (x, i) { return '<div class="' + (i + 1 < step ? "ok" : i + 1 === step ? "cur" : "") + '"><i></i><span>' + x + '</span></div>'; }).join("") + '</div>';
+}
+function renderBook() {
+  var b = $("#body");
+  if (D.off || !D.doctors.length) { b.innerHTML = topbar("#", "احجز دورك") + '<div class="note">' + (D.off ? "الحجز أونلاين متوقف مؤقتاً — كلّمنا على التليفون أو تعالى بنفسك." : "مفيش مواعيد متاحة للحجز أونلاين دلوقتي — كلّمنا على التليفون.") + '</div>'; return; }
+  var clinics = []; D.doctors.forEach(function (d) { var c = clinics.filter(function (x) { return x.id === d.clinic_id; })[0]; if (!c) clinics.push(c = { id: d.clinic_id, name: d.clinic_name, n: 0 }); c.n++; });
+  if (S.clinic && !clinics.some(function (c) { return c.id === S.clinic; })) S = { clinic: "", doctor: "", date: "" };
+  var docs = D.doctors.filter(function (d) { return d.clinic_id === S.clinic; }); if (docs.length === 1) S.doctor = docs[0].id;
+  var doc = D.doctors.filter(function (d) { return d.id === S.doctor; })[0], day = doc && doc.days.filter(function (x) { return x.date === S.date && !x.closed && x.left > 0; })[0];
+  if (!doc) S.doctor = ""; if (!day) S.date = "";
+  var step = !S.clinic ? 1 : !doc ? 2 : !day ? 3 : 4, h = bookTop(step);
+  if (step === 1) {
+    var walk = []; Object.keys(D.docs || {}).forEach(function (id) { var d = D.docs[id]; if (d.walkin && !clinics.some(function (c) { return c.id === d.clinic_id; }) && walk.indexOf(d.clinic_name) < 0) walk.push(d.clinic_name); });
+    h += '<label class="srch">' + ic("search", 20) + '<input id="cq" placeholder="اكتب اسم العيادة: أسنان، أطفال…"></label><div class="tiles">'
+      + clinics.map(function (c) { return '<button class="ctile" data-c="' + esc(c.id) + '" data-n="' + esc(norm(c.name)) + '">' + tile(c.name) + '<b>' + esc(c.name) + '</b><small>' + c.n + (c.n > 1 ? " دكاترة" : " دكتور") + '</small></button>'; }).join("") + '</div>'
+      + (walk.length ? '<div class="note small"><b>من غير حجز أونلاين (تعالى على طول):</b> ' + walk.map(esc).join("، ") + ' — <a href="#week">شوف مواعيدهم</a></div>' : '');
+  } else {
+    h += '<div class="card sel">' + tile(doc ? doc.clinic_name : (docs[0] || {}).clinic_name) + '<div class="dinfo"><b>' + esc(doc ? doc.clinic_name : (docs[0] || {}).clinic_name) + '</b>' + (doc ? '<span>' + esc(doc.name) + '</span>' : '') + '</div><button class="pill" id="chg">تغيير</button></div>';
+    if (step === 2) h += '<div class="tiles one">' + docs.map(function (d) { var open = d.days.filter(function (x) { return !x.closed && x.left > 0; })[0];
+      return '<button class="ctile wide" data-d="' + esc(d.id) + '"><b>' + esc(d.name) + '</b><small>' + daysTxt(d) + '</small><small class="ok">' + (open ? "أقرب يوم فاضي: " + dayTxt(open.date) : "كله كامل دلوقتي") + '</small></button>'; }).join("") + '</div>';
+    if (step >= 3 && step === 3) h += prices(doc) + (doc.note ? '<div class="note">💬 ' + esc(doc.note) + '</div>' : '')
+      + '<div class="step" style="margin-top:14px"><b>3</b> إمتى تيجي؟</div><div class="grid">' + doc.days.map(function (x) { return '<button class="opt' + (x.date === S.date ? " on" : "") + '" data-day="' + x.date + '"' + (x.left > 0 && !x.closed ? "" : " disabled") + '>' + dayTxt(x.date) + '<small>' + t12(x.from) + ' – ' + t12(x.to) + '</small><small class="' + (x.left > 0 && !x.closed ? "ok" : "") + '">' + (x.closed ? "مفيش حجز" : x.left > 0 ? "متاح " + x.left : "كامل") + '</small></button>'; }).join("") + '</div>';
+    if (step === 4) h += '<div class="summ"><div><span>اليوم</span><b>' + dayTxt(day.date) + '</b></div><div><span>مواعيد الدكتور</span><b>' + t12(day.from) + ' – ' + t12(day.to) + '</b></div>' + priceLine(doc) + '<button class="pill" id="chgDay">تغيير اليوم</button></div>'
+      + '<label>الاسم بالكامل *</label><input id="fN" autocomplete="name">'
+      + '<label>رقم الموبايل (واتساب) *</label><input id="fP" class="ltr" inputmode="tel" placeholder="01xxxxxxxxx">'
+      + '<div class="row2"><div><label>السن</label><input id="fA" type="number" min="0" max="120" inputmode="numeric"></div><div><label>نوع الزيارة</label><select id="fT">' + (D.types || ["كشف"]).map(function (t) { return '<option>' + esc(t) + '</option>'; }).join("") + '</select></div></div>'
+      + '<label>ملاحظة (اختياري)</label><input id="fNote" maxlength="200">'
+      + '<button class="btn" id="go">✓ احجز</button><div class="err" id="err"></div>'
+      + '<p class="mut small">الحجز ببلاش — الدفع في العيادة. الاستقبال هيأكد ويبعتلك رقم دورك وتيجي الساعة كام على الواتساب. لو ما اتأكدش قبل يومه بيتلغي لوحده.</p>';
+  }
+  b.innerHTML = h;
+  var cq = $("#cq"); if (cq) cq.oninput = function () { var q = norm(cq.value.trim()), vis = []; b.querySelectorAll("[data-c]").forEach(function (x) { var on = !q || x.dataset.n.indexOf(q) >= 0; x.style.display = on ? "" : "none"; if (on) vis.push(x); }); };
+  if (cq) cq.onkeydown = function (e) { if (e.key === "Enter") { var f = [].filter.call(b.querySelectorAll("[data-c]"), function (x) { return x.style.display !== "none"; })[0]; if (f) f.click(); } };
+  b.querySelectorAll("[data-c]").forEach(function (x) { x.onclick = function () { S = { clinic: x.dataset.c, doctor: "", date: "" }; renderBook(); window.scrollTo(0, 0); }; });
+  b.querySelectorAll("[data-d]").forEach(function (x) { x.onclick = function () { S.doctor = x.dataset.d; S.date = ""; renderBook(); window.scrollTo(0, 0); }; });
+  b.querySelectorAll("[data-day]").forEach(function (x) { x.onclick = function () { S.date = x.dataset.day; renderBook(); setTimeout(function () { var n = $("#fN"); if (n) { n.scrollIntoView({ behavior: "smooth", block: "center" }); n.focus(); } }, 50); }; });
+  var chg = $("#chg"); if (chg) chg.onclick = function () { S = docs.length > 1 && doc ? { clinic: S.clinic, doctor: "", date: "" } : { clinic: "", doctor: "", date: "" }; renderBook(); };
+  var cd = $("#chgDay"); if (cd) cd.onclick = function () { S.date = ""; renderBook(); };
+  var go = $("#go"); if (go) go.onclick = submit;
+  var bk = b.querySelector(".topbar .iconbtn"); if (bk && step > 1) bk.onclick = function (e) { e.preventDefault(); if (step === 4) S.date = ""; else if (step === 3) { S.doctor = ""; S.date = ""; if (docs.length === 1) S.clinic = ""; } else S.clinic = ""; renderBook(); window.scrollTo(0, 0); };
+}
+function daysTxt(d) { var seen = [], fr = ""; d.days.forEach(function (x) { var n = DAYS[new Date(x.date + "T12:00:00").getDay()]; if (seen.indexOf(n) < 0) seen.push(n); fr = fr || (t12(x.from) + " – " + t12(x.to)); }); return seen.join(" و") + (fr ? " · " + fr : ""); }
 /* 1.29.0: الأسعار — نفس أسعار البرنامج بالظبط */
 function money(n) { return Number(n).toLocaleString("ar-EG") + " ج"; }
 function prices(doc) {
   if (!D.show_prices || !doc.prices || !doc.prices.length) return "";
   return '<div class="prices"><div class="ph">💰 الأسعار</div>' + doc.prices.map(function (x) { return '<div class="pr"><span>' + esc(x.n) + '</span><b>' + (x.p != null ? money(x.p) + (x.v ? " تقريباً" : "") : "بيتحدد في العيادة") + '</b></div>'; }).join("") + '<p class="mut small" style="margin:6px 0 0">الدفع في العيادة — الحجز نفسه ببلاش.</p></div>';
 }
+function priceLine(doc) { if (!D.show_prices || !doc.prices || !doc.prices.length) return ""; var x = doc.prices[0]; return '<div><span>' + esc(x.n) + '</span><b>' + (x.p != null ? money(x.p) : "بيتحدد في العيادة") + '</b></div>'; }
 async function submit() {
   var err = $("#err"), go = $("#go"); err.textContent = "";
   var p = { a: "book", doctor_id: S.doctor, date: S.date, name: $("#fN").value, phone: $("#fP").value, age: $("#fA").value, visit_type: $("#fT").value, note: $("#fNote").value };
@@ -49,12 +188,18 @@ async function submit() {
   if (!/^01[0125]\d{8}$/.test(p.phone.replace(/[٠-٩]/g, function (d) { return "٠١٢٣٤٥٦٧٨٩".indexOf(d); }).replace(/\s/g, ""))) return err.textContent = "رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015";
   go.disabled = true; go.textContent = "⏳ بيحجز…";
   try { var r = await api(p, true); var link = "q.html?b=" + encodeURIComponent(r.id) + "&k=" + encodeURIComponent(r.k);
-    try { localStorage.setItem("lastBooking", link); } catch (e) {}
-    $("#main").classList.add("hidden"); var d = $("#done"); d.classList.remove("hidden");
+    try { localStorage.setItem("lastBooking", link); localStorage.setItem("lastBookingInfo", JSON.stringify({ link: link, date: r.date, clinic_name: r.clinic_name, doctor_name: r.doctor_name })); } catch (e) {}
+    $("#body").classList.add("hidden"); var d = $("#done"); d.classList.remove("hidden");
     d.innerHTML = '<h2>✅ طلب الحجز وصل</h2><p>' + esc(r.clinic_name) + ' — ' + esc(r.doctor_name) + '<br><b>' + dayTxt(r.date) + '</b></p><div class="note">الاستقبال هيأكد الحجز ويبعتلك <b>واتساب برقم دورك وميعادك</b>. احتفظ باللينك ده علشان تتابع حجزك أو تلغيه:</div>'
-      + '<a class="btn" href="' + link + '" style="text-align:center;text-decoration:none">📋 متابعة الحجز</a><p class="mut small" style="margin-top:10px">رقم الطلب: <b>' + esc(r.id) + '</b></p>';
-    window.scrollTo(0, 0);
+      + payBoxHtml({ pay: r.pay, price: r.price, id: r.id, name: p.name.trim(), clinic_name: r.clinic_name, date: r.date })
+      + '<a class="btn" href="' + link + '" style="text-align:center;text-decoration:none">📋 متابعة الحجز</a><p style="text-align:center;margin:12px 0 0"><a class="pill" href="#">رجوع للرئيسية</a></p><p class="mut small" style="margin-top:10px">رقم الطلب: <b>' + esc(r.id) + '</b></p>';
+    bindPay(d); S = { clinic: "", doctor: "", date: "" }; window.scrollTo(0, 0);
   } catch (e) { err.textContent = e.message; go.disabled = false; go.textContent = "✓ احجز"; }
 }
-api({ a: "slots" }).then(function (r) { D = r; if (D.doctors.length === 1) S.clinic = D.doctors[0].clinic_id; render(); }).catch(function (e) { $("#body").innerHTML = '<div class="note">' + esc(e.message) + '</div>'; });
+/* ---------- التحميل والتحديث ---------- */
+function load() { return api({ a: "slots" }).then(function (r) { D = r; D.week = D.week || null; D.docs = D.docs || {}; render(); }); }
+window.onhashchange = function () { render(); window.scrollTo(0, 0); };
+load().catch(function (e) { $("#body").innerHTML = '<div class="note">' + esc(e.message) + '</div>'; });
+/* المواعيد و"موجود دلوقتي" بيتحدثوا كل دقيقة (ما عدا وانت بتحجز علشان ما نمسحش اللي بتكتبه) */
+setInterval(function () { var r = location.hash.replace("#", ""); if (document.hidden || r === "book" || !$("#done").classList.contains("hidden") || (r === "week" && document.activeElement && document.activeElement.id === "wq")) return; api({ a: "slots" }).then(function (x) { D = x; D.docs = D.docs || {}; render(); }).catch(function () {}); }, 60000);
 </script></body></html>

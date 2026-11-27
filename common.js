@@ -26,3 +26,22 @@ function header() {
   }
 }
 function waUrl(msg) { var S = window.SITE || {}, d = String(S.whatsapp || "").replace(/\D/g, ""); if (!/^01\d{9}$/.test(d)) return ""; return "https://wa.me/20" + d.slice(1) + (msg ? "?text=" + encodeURIComponent(msg) : ""); }
+/* 1.31.0: الدفع المقدم (اختياري) — محفظة أو إنستاباي، وبعدين سكرين الدفع على الواتساب، والاستقبال يأكد "تم استلام المبلغ" */
+function payBoxHtml(o) {
+  var P = o.pay; if (!P) return "";
+  var amt = o.price && o.price.p ? +o.price.p : null, ipl = /^https:\/\//i.test(P.ip_link || "") ? P.ip_link : "";
+  var msg = "السلام عليكم، دفعت" + (amt ? " " + amt + " ج" : "") + " مقدم لحجز رقم " + o.id + (o.name ? " باسم " + o.name : "") + (o.clinic_name ? " — " + o.clinic_name : "") + (o.date ? " يوم " + dayTxt(o.date) : "") + "، ودي صورة التحويل:";
+  var wa = waUrl(msg); if (!wa && /^01\d{9}$/.test(String(P.wa || ""))) wa = "https://wa.me/20" + String(P.wa).slice(1) + "?text=" + encodeURIComponent(msg);
+  return '<div class="paybox"><div class="ph">💳 تحب تثبّت حجزك بالدفع مقدماً؟ <small>(اختياري)</small></div>'
+    + (amt ? '<div class="pamt">المبلغ: <b>' + amt.toLocaleString("ar-EG") + ' ج</b> <small>(' + esc(o.price.n) + ')</small></div>' : '<p class="mut small" style="margin:0 0 6px">اسألنا على الواتساب عن المبلغ.</p>')
+    + '<ol>'
+    + (P.wallet ? '<li><b>فودافون كاش أو أي محفظة</b> على الرقم <b class="ltr">' + esc(P.wallet) + '</b> <button type="button" class="cpy" data-cpy="' + esc(P.wallet) + '">نسخ الرقم</button></li>' : '')
+    + (ipl || P.ip_id ? '<li><b>أو إنستاباي</b>' + (ipl ? ' <a class="paybtn" href="' + esc(ipl) + '" target="_blank" rel="noopener">ادفع بإنستاباي</a>' : '') + (P.ip_id ? '<br><span class="ltr small">' + esc(P.ip_id) + '</span> <button type="button" class="cpy" data-cpy="' + esc(P.ip_id) + '">نسخ</button>' : '') + '</li>' : '')
+    + '<li>ابعت <b>صورة (سكرين) التحويل</b> على الواتساب' + (wa ? '<br><a class="paybtn wa" href="' + wa + '" target="_blank" rel="noopener">ابعت السكرين على الواتساب</a>' : '') + '</li></ol>'
+    + '<p class="mut small" style="margin:6px 0 0">هنبعتلك "تم استلام المبلغ" على الواتساب. ولو الحجز اتلغى أو ما جيتش، الفلوس بترجعلك. ولو مش عايز تدفع دلوقتي، الدفع في العيادة عادي.</p></div>';
+}
+function bindPay(root) {
+  (root || document).querySelectorAll("[data-cpy]").forEach(function (b) { b.onclick = function () { var t = b.dataset.cpy;
+    var ok = function () { b.textContent = "✓ اتنسخ"; setTimeout(function () { b.textContent = "نسخ"; }, 2500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { prompt("انسخ:", t); }); else prompt("انسخ:", t); }; });
+}

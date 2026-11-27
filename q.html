@@ -32,13 +32,15 @@ function bookingHtml(b) {
   if (b.live) h += '<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">' + ticketHtml(b.live);
   else if (b.q && (b.status === "confirmed" || b.status === "received")) h += '<div class="big"><div class="l">رقم دورك</div><div class="n">' + b.q + '</div>' + (b.appt ? '<div class="l">🕒 تعالى الساعة <b>' + t12(b.appt) + '</b> تقريباً</div>' : '') + '</div><p class="mut small">يوم الكشف الصفحة دي هتوريك الدكتور بيكشف رقم كام وقدامك كام.</p>';
   else if (b.status === "pending") h += '<div class="note">طلبك وصل. الاستقبال هيأكد ويبعتلك واتساب برقم دورك.</div>';
+  if (b.paid) h += '<p><span class="st paid">💳 دفعت مقدماً ' + (+b.paid).toLocaleString("ar-EG") + ' ج ✓</span></p>';
+  else if (b.pay) h += payBoxHtml({ pay: b.pay, price: b.price, id: b.id, name: b.name, clinic_name: b.clinic_name, date: b.date });
   if (b.can_cancel) h += '<button class="btn red" id="cx">إلغاء الحجز</button><div class="err" id="err"></div>';
   return h;
 }
 async function load() {
   try {
     if (T) { var t = await api({ a: "t", t: T }); $("#box").innerHTML = ticketHtml(t); }
-    else if (B) { var b = await api({ a: "b", id: B, k: K }); $("#box").innerHTML = bookingHtml(b);
+    else if (B) { var b = await api({ a: "b", id: B, k: K }); $("#box").innerHTML = bookingHtml(b); bindPay($("#box"));
       var cx = $("#cx"); if (cx) cx.onclick = async function () { if (!confirm("متأكد إنك عايز تلغي الحجز؟")) return; cx.disabled = true; try { await api({ a: "cancel", id: B, k: K }, true); load(); } catch (e) { $("#err").textContent = e.message; cx.disabled = false; } }; }
     else { var last = ""; try { last = localStorage.getItem("lastBooking") || ""; } catch (e) {}
       $("#box").innerHTML = '<h2>دوري فين؟</h2><p class="mut">افتح اللينك اللي وصلك على الواتساب، أو امسح الكود اللي على الإيصال.</p>' + (last ? '<a class="btn" href="' + esc(last) + '" style="text-align:center;text-decoration:none">آخر حجز عملته</a>' : '') + '<a class="btn ghost" href="index.html" style="text-align:center;text-decoration:none">📅 احجز دور</a>'; return; }
