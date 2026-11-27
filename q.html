@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>دوري فين؟ — عيادات عمر بن الخطاب التخصصية</title><link rel="icon" href="logo.webp"><link rel="stylesheet" href="style.css">
+<script src="config.js"></script><script src="common.js"></script></head>
+<body><div class="wrap">
+<div id="hdr"></div>
+<div class="card" id="box"><p class="mut">⏳ بيحمّل…</p></div>
+<p class="mut small" style="text-align:center" id="upd"></p>
+<div id="ftr"></div>
+</div>
+<script>
+header();
+var T = qs("t"), B = qs("b"), K = qs("k"), timer = null;
+function ticketHtml(t) {
+  if (t.old) return '<h2>دوري فين؟</h2><div class="note">التذكرة دي بتاعة يوم ' + dayTxt(t.date) + ' — اليوم ده خلص.</div>';
+  var st = t.status, h = '<h2>' + esc(t.clinic_name) + (t.doctor_name ? ' — ' + esc(t.doctor_name) : '') + '</h2>';
+  h += '<div class="big"><div class="l">رقمك</div><div class="n">' + t.q + '</div></div>';
+  if (st === "inside") return h + '<p style="text-align:center"><span class="st in">✓ دخلت للدكتور</span></p><p class="mut" style="text-align:center">ألف سلامة عليك.</p>';
+  if (st === "cancelled" || st === "no_show") return h + '<p style="text-align:center"><span class="st bad">' + (st === "cancelled" ? "الحجز اتلغى" : "اتسجل إنك ما جيتش") + '</span></p>';
+  if (st === "missed") return h + '<div class="note">⚠ دورك فات — كلّم الاستقبال أول ما توصل، وهتدخل بعد حالتين.</div>';
+  h += '<div class="row2"><div class="stat"><b>' + (t.now || "—") + '</b><span>الدكتور بيكشف دلوقتي رقم</span></div><div class="stat"><b>' + (t.ahead == null ? "—" : t.ahead) + '</b><span>قدامك حالات</span></div></div>';
+  if (!t.started) h += '<div class="note">' + (t.arrived ? "الدكتور وصل وهيبدأ الكشف قريب." : "الدكتور لسه ما بدأش الكشف.") + (t.appt ? ' ميعادك التقريبي <b>' + t12(t.appt) + '</b>.' : '') + '</div>';
+  else if (t.ahead === 0) h += '<div class="note" style="background:#dcfce7;border-color:#86efac">🟢 <b>إنت اللي عليك الدور</b> — اتفضل عند العيادة.</div>';
+  else if (t.ahead != null) h += '<div class="note">⏱ تقريباً <b>' + Math.max(5, t.ahead * (t.slot_min || 5)) + ' دقيقة</b> (حسب الكشوفات اللي قدامك).' + (t.ahead <= 2 ? ' <b>ياريت تكون موجود.</b>' : '') + '</div>';
+  if (st === "booked") h += '<p class="mut small">إنت حاجز — لما توصل سجّل عند الاستقبال بالإيصال.</p>';
+  if (t.late_after) h += '<p class="mut small">هتدخل بعد رقم ' + t.late_after + '.</p>';
+  return h;
+}
+var LBL = { pending: ["مستني تأكيد الاستقبال", "wait"], received: ["وصل للاستقبال — مستني تأكيد", "wait"], confirmed: ["✓ الحجز اتأكد", "ok"], arrived: ["✓ وصلت", "ok"], cancelled: ["الحجز اتلغى", "bad"], no_show: ["ما جيتش", "bad"] };
+function bookingHtml(b) {
+  var l = LBL[b.status] || [b.status, "wait"], h = '<h2>حجزك يا ' + esc(b.name) + '</h2><p><b>' + esc(b.clinic_name) + '</b> — ' + esc(b.doctor_name) + '<br>' + dayTxt(b.date) + ' · ' + esc(b.visit_type || "") + '</p><p><span class="st ' + l[1] + '">' + l[0] + '</span></p>';
+  if (b.live) h += '<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">' + ticketHtml(b.live);
+  else if (b.q && (b.status === "confirmed" || b.status === "received")) h += '<div class="big"><div class="l">رقم دورك</div><div class="n">' + b.q + '</div>' + (b.appt ? '<div class="l">🕒 تعالى الساعة <b>' + t12(b.appt) + '</b> تقريباً</div>' : '') + '</div><p class="mut small">يوم الكشف الصفحة دي هتوريك الدكتور بيكشف رقم كام وقدامك كام.</p>';
+  else if (b.status === "pending") h += '<div class="note">طلبك وصل. الاستقبال هيأكد ويبعتلك واتساب برقم دورك.</div>';
+  if (b.can_cancel) h += '<button class="btn red" id="cx">إلغاء الحجز</button><div class="err" id="err"></div>';
+  return h;
+}
+async function load() {
+  try {
+    if (T) { var t = await api({ a: "t", t: T }); $("#box").innerHTML = ticketHtml(t); }
+    else if (B) { var b = await api({ a: "b", id: B, k: K }); $("#box").innerHTML = bookingHtml(b);
+      var cx = $("#cx"); if (cx) cx.onclick = async function () { if (!confirm("متأكد إنك عايز تلغي الحجز؟")) return; cx.disabled = true; try { await api({ a: "cancel", id: B, k: K }, true); load(); } catch (e) { $("#err").textContent = e.message; cx.disabled = false; } }; }
+    else { var last = ""; try { last = localStorage.getItem("lastBooking") || ""; } catch (e) {}
+      $("#box").innerHTML = '<h2>دوري فين؟</h2><p class="mut">افتح اللينك اللي وصلك على الواتساب، أو امسح الكود اللي على الإيصال.</p>' + (last ? '<a class="btn" href="' + esc(last) + '" style="text-align:center;text-decoration:none">آخر حجز عملته</a>' : '') + '<a class="btn ghost" href="index.html" style="text-align:center;text-decoration:none">📅 احجز دور</a>'; return; }
+    $("#upd").textContent = "آخر تحديث " + new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) + " — الصفحة بتتحدّث لوحدها";
+  } catch (e) { $("#box").innerHTML = '<div class="note">' + esc(e.message) + '</div>'; }
+}
+load(); timer = setInterval(function () { if (!document.hidden) load(); }, 30000);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+</script></body></html>
