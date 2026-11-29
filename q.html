@@ -31,6 +31,7 @@ function bookingHtml(b) {
   var l = LBL[b.status] || [b.status, "wait"], h = '<h2>حجزك يا ' + esc(b.name) + '</h2><p><b>' + esc(b.clinic_name) + '</b> — ' + esc(b.doctor_name) + '<br>' + dayTxt(b.date) + ' · ' + esc(b.visit_type || "") + '</p><p><span class="st ' + l[1] + '">' + l[0] + '</span></p>';
   if (b.live) h += '<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">' + ticketHtml(b.live);
   else if (b.q && (b.status === "confirmed" || b.status === "received")) h += '<div class="big"><div class="l">رقم دورك</div><div class="n">' + b.q + '</div>' + (b.appt ? '<div class="l">🕒 تعالى الساعة <b>' + t12(b.appt) + '</b> تقريباً</div>' : '') + '</div><p class="mut small">يوم الكشف الصفحة دي هتوريك الدكتور بيكشف رقم كام وقدامك كام.</p>';
+  else if (b.status === "pending" && b.is_today) h += '<div class="note">⏰ حجزك للنهارده اتسجل — رقم دورك بيتجهز وهيظهر هنا خلال دقيقة (الصفحة بتتحدث لوحدها).</div>';
   else if (b.status === "pending") h += '<div class="note">طلبك وصل. الاستقبال هيأكد ويبعتلك واتساب برقم دورك.</div>';
   if (b.paid) h += '<p><span class="st paid">💳 دفعت مقدماً ' + (+b.paid).toLocaleString("ar-EG") + ' ج ✓</span></p>';
   else if (b.pay) h += payBoxHtml({ pay: b.pay, price: b.price, id: b.id, name: b.name, clinic_name: b.clinic_name, date: b.date });
