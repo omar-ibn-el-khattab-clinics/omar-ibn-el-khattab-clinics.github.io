@@ -11,7 +11,16 @@
 <script>
 header();
 var T = qs("t"), B = qs("b"), K = qs("k"), timer = null;
+function labHtml(L) {   /* 1.55.0: «تحاليلي جاهزة؟» */
+  var h = '<h2>🔬 نتيجة التحاليل</h2>';
+  if (L.st === "ready") { var wa = waUrl("السلام عليكم — عايز نتيجة تحاليلي تتبعتلي على الواتساب. رقم المتابعة: " + T);
+    return h + '<p style="text-align:center"><span class="st ok">✅ النتيجة جاهزة</span></p><div class="note">تقدر تيجي تستلمها من المعمل بالإيصال ده، أو تطلب نبعتهالك على الواتساب على رقمك المسجل.</div>' + (wa ? '<a class="btn" href="' + wa + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">📲 ابعتوهالي واتساب</a>' : ''); }
+  if (L.st === "wa") return h + '<p style="text-align:center"><span class="st ok">📲 النتيجة اتبعتتلك على الواتساب</span></p><p class="mut small" style="text-align:center">لو ما وصلتكش كلّمنا.</p>';
+  if (L.st === "done") return h + '<p style="text-align:center"><span class="st ok">✓ النتيجة اتسلمت</span></p><p class="mut small" style="text-align:center">ألف سلامة عليك.</p>';
+  return h + '<p style="text-align:center"><span class="st wait">⏳ التحاليل لسه بتتعمل</span></p><div class="note">أول ما النتيجة تجهز الصفحة دي هتقولك (وهنبعتلك رسالة). الصفحة بتتحدث لوحدها.</div>';
+}
 function ticketHtml(t) {
+  if (t.lab) return labHtml(t.lab);
   if (t.old) return '<h2>دوري فين؟</h2><div class="note">التذكرة دي بتاعة يوم ' + dayTxt(t.date) + ' — اليوم ده خلص.</div>';
   var st = t.status, h = '<h2>' + esc(t.clinic_name) + (t.doctor_name ? ' — ' + esc(t.doctor_name) : '') + '</h2>';
   h += '<div class="big"><div class="l">رقمك</div><div class="n">' + t.q + '</div></div>';
